@@ -1,0 +1,87 @@
+# Makefile -- OS Project: multi-threaded file storage server
+#
+# Targets: all (default) | tsan | valgrind | test | demo | clean | check-queue
+
+CC       = gcc
+CFLAGS   = -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -g -O0 -pthread
+INC      = -Iinclude
+
+# ThreadSanitizer aborts with "unexpected memory mapping" on kernels with high
+# ASLR entropy (vm.mmap_rnd_bits > 28). Run TSAN binaries with ASLR disabled.
+TSAN_RUN = setarch $(shell uname -m) -R
+
+SRV_SRC  = $(wildcard src/*.c)
+SRV_OBJ  = $(SRV_SRC:.c=.o)
+
+# Files the client shares with the server. Grows in M8 (net.c).
+CLI_SRC  = client/client.c src/common.c
+
+# The client binary is called fsclient, not client: the submission layout
+# requires a directory named client/, and a file and a directory cannot share
+# a name. Task 8's "./client" is therefore spelled "./fsclient" here.
+CLI_BIN  = fsclient
+
+all: server
+
+server: $(SRV_OBJ)
+	$(CC) $(CFLAGS) $(INC) -o $@ $^
+
+# Built from M8 onwards; until client/client.c exists this target is skipped.
+$(CLI_BIN): $(CLI_SRC)
+	$(CC) $(CFLAGS) $(INC) -o $@ $^
+
+%.o: %.c
+	$(CC) $(CFLAGS) $(INC) -c $< -o $@
+
+# ---- M1: standalone queue test -----------------------------------------
+QT_SRC = tests/queue_test.c src/queue.c
+
+queue_test: $(QT_SRC)
+	$(CC) $(CFLAGS) $(INC) -o $@ $^
+
+queue_test_tsan: $(QT_SRC)
+	$(CC) $(CFLAGS) -fsanitize=thread $(INC) -o queue_test-tsan $^
+
+# Runs the queue test three ways: plain, under ThreadSanitizer, under Valgrind.
+check-queue: queue_test queue_test_tsan
+	@echo "=== plain ===" && ./queue_test
+	@echo "=== threadsanitizer ===" && $(TSAN_RUN) ./queue_test-tsan
+	@echo "=== valgrind ===" && valgrind --leak-check=full \
+	    --show-leak-kinds=all --errors-for-leak-kinds=all \
+	    --error-exitcode=42 ./queue_test
+
+# ---- auth module test ---------------------------------------------------
+AT_SRC = tests/auth_test.c src/auth.c
+
+auth_test: $(AT_SRC)
+	$(CC) $(CFLAGS) $(INC) -o $@ $^
+
+auth_test_tsan: $(AT_SRC)
+	$(CC) $(CFLAGS) -fsanitize=thread $(INC) -o auth_test-tsan $^
+
+# Runs the auth test plain and under ThreadSanitizer.
+check-auth: auth_test auth_test_tsan
+	@echo "=== plain ===" && ./auth_test
+	@echo "=== threadsanitizer ===" && $(TSAN_RUN) ./auth_test-tsan
+
+# ThreadSanitizer build: compiled straight from sources, never from the
+# ordinary .o files -- mixing instrumented and uninstrumented objects
+# produces false reports.
+tsan:
+	$(CC) $(CFLAGS) -fsanitize=thread $(INC) -o server-tsan $(SRV_SRC)
+
+valgrind: all
+	VALGRIND=1 ./tests/run_all.sh
+
+test: all
+	./tests/run_all.sh
+
+demo: test tsan
+	./tests/run_all.sh --summary
+
+clean:
+	rm -f $(SRV_OBJ) server $(CLI_BIN) server-tsan fsclient-tsan *.log vg.log
+	rm -f queue_test queue_test-tsan auth_test auth_test-tsan
+	rm -rf storage/
+
+.PHONY: all tsan valgrind test demo clean check-queue queue_test_tsan check-auth auth_test_tsan
