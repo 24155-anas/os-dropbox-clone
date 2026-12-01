@@ -15,6 +15,8 @@
 #include "auth.h"
 #include "common.h"
 #include "net.h"
+#include "task.h"
+#include "worker.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -83,18 +85,65 @@ static int discard_bytes(Conn *c, size_t n)
     return 0;
 }
 
-// Task 2 placeholder: there are no workers yet, so every file command fails.
-// Task 3 replaces this with: build a Task, push it, wait for the result.
-// Takes ownership of payload (frees it).
-static Status run_file_command(const char *cmd, const char *user,
-                               const char *filename, char *payload, size_t size)
+// Gives a file command to the workers and waits until it is done.
+// Takes ownership of payload. Returns the finished task (the caller frees it
+// with task_free), or NULL if out of memory.
+static Task *run_file_command(Command cmd, const char *user,
+                              const char *filename, char *payload, size_t size)
 {
-    (void)cmd;
-    (void)user;
-    (void)filename;
-    (void)size;
-    free(payload);
-    return ST_IO;
+    Task *t = task_new(cmd, user, filename, payload, size);
+    if (t == NULL)
+        return NULL;
+
+    if (submit_task(t) < 0) {
+        // Task Queue closed: the server is shutting down
+        t->status = ST_ABORTED;
+        return t;
+    }
+
+    task_wait(t);   // sleeps until a worker calls task_complete
+    return t;
+}
+
+// Sends the reply for a finished task, then frees it.
+// ok_text is used for UPLOAD and DELETE. DOWNLOAD and LIST also send data.
+// Returns 0 on success, -1 if the client is gone.
+static int send_result(int fd, Task *t, const char *ok_text)
+{
+    if (t == NULL)
+        return reply(fd, status_line(ST_IO));
+
+    int rc;
+    if (t->status != ST_OK) {
+        rc = reply(fd, status_line(t->status));
+    }
+    else if (t->cmd == CMD_DOWNLOAD) {
+        // "OK <size>" then exactly <size> bytes
+        char header[64];
+        snprintf(header, sizeof(header), "OK %zu", t->result_len);
+        rc = reply(fd, header);
+        if (rc == 0 && t->result_len > 0)
+            rc = send_all(fd, t->result, t->result_len);
+    }
+    else if (t->cmd == CMD_LIST) {
+        // "OK <n>" then n lines "<filename> <size>"
+        size_t lines = 0;
+        for (size_t i = 0; i < t->result_len; i++)
+            if (t->result[i] == '\n')
+                lines++;
+
+        char header[64];
+        snprintf(header, sizeof(header), "OK %zu", lines);
+        rc = reply(fd, header);
+        if (rc == 0 && t->result_len > 0)
+            rc = send_all(fd, t->result, t->result_len);
+    }
+    else {
+        rc = reply(fd, ok_text);
+    }
+
+    task_free(t);
+    return rc;
 }
 
 // UPLOAD <filename> <size>, followed by <size> raw bytes.
@@ -128,8 +177,8 @@ static int handle_upload(Conn *c, int logged_in, const char *user, char **words,
             free(payload);
             return -1;
         }
-        st = run_file_command("UPLOAD", user, words[1], payload, size);
-        return reply_status(c->fd, st, "OK uploaded");
+        Task *t = run_file_command(CMD_UPLOAD, user, words[1], payload, size);
+        return send_result(c->fd, t, "OK uploaded");
     }
 
     // rejected: the client still sends the file bytes, so skip them
@@ -146,20 +195,21 @@ static int handle_file_command(int fd, int logged_in, const char *user, char **w
     int needs_name = (strcmp(cmd, "LIST") != 0);
     int expected = needs_name ? 2 : 1;
 
-    Status st;
     if (!logged_in)
-        st = ST_NOAUTH;
-    else if (n != expected)
-        st = ST_BADCMD;
-    else if (needs_name && !valid_filename(words[1]))
-        st = ST_BADCMD;
-    else
-        st = run_file_command(cmd, user, needs_name ? words[1] : NULL, NULL, 0);
+        return reply(fd, status_line(ST_NOAUTH));
+    if (n != expected)
+        return reply(fd, status_line(ST_BADCMD));
+    if (needs_name && !valid_filename(words[1]))
+        return reply(fd, status_line(ST_BADCMD));
 
-    // Task 3 will send the real data here (file bytes, file list)
-    if (strcmp(cmd, "DELETE") == 0)
-        return reply_status(fd, st, "OK deleted");
-    return reply_status(fd, st, "OK");
+    Command c = CMD_LIST;
+    if (strcmp(cmd, "DOWNLOAD") == 0)
+        c = CMD_DOWNLOAD;
+    else if (strcmp(cmd, "DELETE") == 0)
+        c = CMD_DELETE;
+
+    Task *t = run_file_command(c, user, needs_name ? words[1] : NULL, NULL, 0);
+    return send_result(fd, t, "OK deleted");
 }
 
 void session_run(int fd)

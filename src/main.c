@@ -1,6 +1,8 @@
 #include "common.h"
 #include "net.h"
 #include "queue.h"
+#include "session.h"
+#include "worker.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -54,8 +56,8 @@ static int parse_args(int argc, char **argv, Config *cfg)
     return 0;
 }
 
-// Temporary client thread for Task 1: takes an fd from the queue,
-// says hello, closes it. Task 2 replaces the body with a real session.
+// Client thread: takes a client fd from the queue, serves it until it
+// quits or disconnects, closes it, then takes the next one.
 static void *client_thread(void *arg)
 {
     (void)arg;
@@ -64,12 +66,7 @@ static void *client_thread(void *arg)
     // queue_pop returns 0 when the queue is closed and empty
     while (queue_pop(&client_q, &item)) {
         int fd = (int)(intptr_t)item;
-        printf("client thread got fd %d\n", fd);
-
-        const char *msg = "hello\n";
-        if (write(fd, msg, strlen(msg)) < 0)
-            perror("write");
-
+        session_run(fd);
         close(fd);
     }
     return NULL;
@@ -95,10 +92,18 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
+    // workers first: client threads must never push a task nobody will take
+    if (workers_start(cfg.n_workers, cfg.queue_cap) < 0) {
+        close(listen_fd);
+        queue_destroy(&client_q);
+        return EXIT_FAILURE;
+    }
+
     // start the client thread pool
     pthread_t *threads = malloc(cfg.n_client_threads * sizeof(pthread_t));
     if (threads == NULL) {
         perror("malloc");
+        workers_stop();
         close(listen_fd);
         queue_destroy(&client_q);
         return EXIT_FAILURE;
@@ -137,7 +142,10 @@ int main(int argc, char **argv)
     for (int i = 0; i < cfg.n_client_threads; i++)
         pthread_join(threads[i], NULL);
     free(threads);
-    
+
+    // workers last: no client thread can submit a task any more
+    workers_stop();
+
     queue_destroy(&client_q);
     return EXIT_SUCCESS;
 }
