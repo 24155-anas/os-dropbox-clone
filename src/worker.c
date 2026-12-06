@@ -1,4 +1,5 @@
 #include "worker.h"
+#include "storage.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -22,17 +23,25 @@ static const char *cmd_name(Command cmd)
 }
 
 // Does the file work for one task and fills in t->status and t->result.
-// Placeholder until Task 4 adds real storage.
 static void execute(int id, Task *t)
 {
-    printf("worker %d: %s %s for %s\n", id, cmd_name(t->cmd), t->filename, t->user);
-
     switch (t->cmd) {
-        case CMD_UPLOAD:   t->status = ST_OK;       break;  // pretend it was saved
-        case CMD_DOWNLOAD: t->status = ST_NOTFOUND; break;
-        case CMD_DELETE:   t->status = ST_NOTFOUND; break;
-        case CMD_LIST:     t->status = ST_OK;       break;  // empty list: result stays NULL
+        case CMD_UPLOAD:
+            t->status = storage_upload(t->user, t->filename, t->payload, t->payload_len);
+            break;
+        case CMD_DOWNLOAD:
+            t->status = storage_download(t->user, t->filename, &t->result, &t->result_len);
+            break;
+        case CMD_DELETE:
+            t->status = storage_delete(t->user, t->filename);
+            break;
+        case CMD_LIST:
+            t->status = storage_list(t->user, &t->result, &t->result_len);
+            break;
     }
+
+    printf("worker %d: %s %s for %s -> %s\n", id, cmd_name(t->cmd), t->filename,
+           t->user, status_line(t->status));
 }
 
 static void *worker_thread(void *arg)

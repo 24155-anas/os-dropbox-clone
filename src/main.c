@@ -2,6 +2,7 @@
 #include "net.h"
 #include "queue.h"
 #include "session.h"
+#include "storage.h"
 #include "worker.h"
 
 #include <errno.h>
@@ -83,12 +84,19 @@ int main(int argc, char **argv)
     // writing to a socket the client already closed must not kill the server
     signal(SIGPIPE, SIG_IGN);
 
-    if (queue_init(&client_q, cfg.queue_cap) < 0)
+    // load the metadata from disk before anyone can use it
+    if (storage_init(STORAGE_ROOT) < 0)
         return EXIT_FAILURE;
+
+    if (queue_init(&client_q, cfg.queue_cap) < 0) {
+        storage_destroy();
+        return EXIT_FAILURE;
+    }
 
     int listen_fd = make_listen_socket(cfg.port);
     if (listen_fd < 0) {
         queue_destroy(&client_q);
+        storage_destroy();
         return EXIT_FAILURE;
     }
 
@@ -96,6 +104,7 @@ int main(int argc, char **argv)
     if (workers_start(cfg.n_workers, cfg.queue_cap) < 0) {
         close(listen_fd);
         queue_destroy(&client_q);
+        storage_destroy();
         return EXIT_FAILURE;
     }
 
@@ -106,6 +115,7 @@ int main(int argc, char **argv)
         workers_stop();
         close(listen_fd);
         queue_destroy(&client_q);
+        storage_destroy();
         return EXIT_FAILURE;
     }
     for (int i = 0; i < cfg.n_client_threads; i++) {
@@ -145,6 +155,7 @@ int main(int argc, char **argv)
 
     // workers last: no client thread can submit a task any more
     workers_stop();
+    storage_destroy();   // after the workers: nobody uses the metadata now
 
     queue_destroy(&client_q);
     return EXIT_SUCCESS;

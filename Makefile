@@ -64,6 +64,23 @@ check-auth: auth_test auth_test_tsan
 	@echo "=== plain ===" && ./auth_test
 	@echo "=== threadsanitizer ===" && $(TSAN_RUN) ./auth_test-tsan
 
+# ---- storage module test ------------------------------------------------
+ST_SRC = tests/storage_test.c src/storage.c src/common.c
+
+storage_test: $(ST_SRC)
+	$(CC) $(CFLAGS) $(INC) -o $@ $^
+
+storage_test_tsan: $(ST_SRC)
+	$(CC) $(CFLAGS) -fsanitize=thread $(INC) -o storage_test-tsan $^
+
+# Runs the storage test plain, under ThreadSanitizer and under Valgrind.
+check-storage: storage_test storage_test_tsan
+	@echo "=== plain ===" && ./storage_test
+	@echo "=== threadsanitizer ===" && $(TSAN_RUN) ./storage_test-tsan
+	@echo "=== valgrind ===" && valgrind --leak-check=full \
+	    --show-leak-kinds=all --errors-for-leak-kinds=all \
+	    --error-exitcode=42 ./storage_test
+
 # ThreadSanitizer build: compiled straight from sources, never from the
 # ordinary .o files -- mixing instrumented and uninstrumented objects
 # produces false reports.
@@ -81,7 +98,7 @@ demo: test tsan
 
 clean:
 	rm -f $(SRV_OBJ) server $(CLI_BIN) server-tsan fsclient-tsan *.log vg.log
-	rm -f queue_test queue_test-tsan auth_test auth_test-tsan
-	rm -rf storage/
+	rm -f queue_test queue_test-tsan auth_test auth_test-tsan storage_test storage_test-tsan
+	rm -rf storage/ test_storage/
 
-.PHONY: all tsan valgrind test demo clean check-queue queue_test_tsan check-auth auth_test_tsan
+.PHONY: all tsan valgrind test demo clean check-queue queue_test_tsan check-auth auth_test_tsan check-storage storage_test_tsan
