@@ -26,6 +26,12 @@
 // Returns the listening fd, or -1 on error.
 int make_listen_socket(int port);
 
+
+
+// Client side: connects to host:port (e.g. "localhost", "9000").
+// Returns the connected fd, or -1 on error.
+int connect_to_server(const char *host, const char *port);
+
 // 0 = all sent, -1 = error
 int send_all(int fd, const void *buf, size_t len);
 

@@ -13,20 +13,20 @@ TSAN_RUN = setarch $(shell uname -m) -R
 SRV_SRC  = $(wildcard src/*.c)
 SRV_OBJ  = $(SRV_SRC:.c=.o)
 
-# Files the client shares with the server. Grows in M8 (net.c).
-CLI_SRC  = client/client.c src/common.c
+# The client reuses the socket helpers (net.c) and status texts (common.c).
+CLI_SRC  = client/client.c src/net.c src/common.c
 
 # The client binary is called fsclient, not client: the submission layout
 # requires a directory named client/, and a file and a directory cannot share
 # a name. Task 8's "./client" is therefore spelled "./fsclient" here.
 CLI_BIN  = fsclient
 
-all: server
+all: server $(CLI_BIN)
 
 server: $(SRV_OBJ)
 	$(CC) $(CFLAGS) $(INC) -o $@ $^
 
-# Built from M8 onwards; until client/client.c exists this target is skipped.
+# The client program (Task 8).
 $(CLI_BIN): $(CLI_SRC)
 	$(CC) $(CFLAGS) $(INC) -o $@ $^
 
