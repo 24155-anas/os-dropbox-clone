@@ -109,28 +109,3 @@ mapping" on kernels with high address randomisation.
 
     setarch $(uname -m) -R ./server-tsan
     # use some clients, press Ctrl+C, expect no "WARNING: ThreadSanitizer"
-
-## Protocol
-
-Every command is one line ending in `\n`. Replies are one line, except where
-noted.
-
-| Client sends | Server replies |
-| ------------ | -------------- |
-| `SIGNUP <user> <password>` | `OK signed up` or `ERR EXISTS` |
-| `LOGIN <user> <password>` | `OK logged in` or `ERR AUTH` |
-| `UPLOAD <file> <size>` + `<size>` bytes | `OK uploaded`, `ERR QUOTA`, `ERR EXISTS` or `ERR SIZE` |
-| `DOWNLOAD <file>` | `OK <size>` followed by exactly `<size>` bytes, or `ERR NOTFOUND` |
-| `DELETE <file>` | `OK deleted` or `ERR NOTFOUND` |
-| `LIST` | `OK <n>` followed by `n` lines `<file> <size>` |
-| `QUIT` | `OK bye` |
-
-Other replies: `ERR NOAUTH` (file command before login), `ERR BADCMD`
-(unknown command, wrong arguments, bad user or file name), `ERR IO` (server
-error), `ERR SHUTDOWN` (server is stopping).
-
-NOTE: `UPLOAD` carries the size on the command line:
-`UPLOAD <file> <size>\n` followed by exactly `<size>` raw bytes. The
-manual's command table omits the size, but TCP gives no message boundary,
-so the server must be told where the file ends. `fsclient` adds the size
-automatically; a user only types `UPLOAD <file>`.
