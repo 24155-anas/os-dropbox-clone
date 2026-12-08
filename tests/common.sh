@@ -89,7 +89,11 @@ stop_server() {
     if [ "$MODE" = "valgrind" ]; then
         check "Valgrind: no leaks" grep -q "All heap blocks were freed" "$LOG"
         check "Valgrind: no errors" grep -q "ERROR SUMMARY: 0 errors" "$LOG"
-        check "Valgrind: only the 3 standard fds open" grep -q "FILE DESCRIPTORS: 3 open" "$LOG"
+        # fds left open by the server = all open fds minus the ones it got from
+        # its parent (e.g. VS Code's terminal passes one of its own files)
+        local open=$(grep -c "Open file descriptor" "$LOG")
+        local inherited=$(grep -c "<inherited from parent>" "$LOG")
+        check "Valgrind: no fds left open by the server ($((open - inherited)))" [ $((open - inherited)) -eq 0 ]
     fi
 }
 
