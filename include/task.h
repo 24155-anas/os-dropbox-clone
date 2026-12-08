@@ -14,22 +14,22 @@
 typedef enum { CMD_UPLOAD, CMD_DOWNLOAD, CMD_DELETE, CMD_LIST } Command;
 
 typedef struct {
-    // ---- filled in by the client thread ----
+    // filled in by the client thread 
     Command cmd;
-    char    user[MAX_USER_LEN + 1];
-    char    filename[MAX_FNAME_LEN + 1];   // empty for LIST
-    char   *payload;                        // UPLOAD: the file bytes
+    char user[MAX_USER_LEN + 1];
+    char filename[MAX_FNAME_LEN + 1];   // empty for LIST
+    char *payload;                        // UPLOAD: the file bytes
     size_t  payload_len;
 
-    // ---- filled in by the worker ----
-    Status  status;                         // ST_OK, ST_NOTFOUND, ST_QUOTA, ...
-    char   *result;                         // DOWNLOAD: file bytes, LIST: the text
-    size_t  result_len;
+    // filled in by the worker 
+    Status status;                         // ST_OK, ST_NOTFOUND, ST_QUOTA, ...
+    char *result;                         // DOWNLOAD: file bytes, LIST: the text
+    size_t result_len;
 
-    // ---- the "done" signal ----
+    // the "done" signal 
     pthread_mutex_t lock;
     pthread_cond_t  done_cv;
-    int             done;                   // 0 = still working, 1 = finished
+    int done;                   // 0 = still working, 1 = finished
 } Task;
 
 

@@ -7,6 +7,8 @@
 #include <string.h>
 
 // static: only this file can touch the Task Queue and the threads
+
+
 static Queue task_queue;
 static pthread_t *worker_threads;
 static int n_workers;

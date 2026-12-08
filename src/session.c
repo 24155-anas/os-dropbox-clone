@@ -1,4 +1,4 @@
-// session.c talks to one client: reads commands, checks them, replies.
+// session.c  talks to one client: reads commands, checks them, replies.
 //
 // Runs inside a client thread. It only reads from and writes to the socket;
 // file work will be done by the workers through run_file_command().
