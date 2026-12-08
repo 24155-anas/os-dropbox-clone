@@ -27,7 +27,7 @@
 
 // Reads one reply line from the server and prints it.
 // Returns 0 on success, -1 if the server closed the connection.
-static int read_reply(Conn *c, char *line, size_t max)
+static int read_reply(SocketConn *c, char *line, size_t max)
 {
     if (conn_read_line(c, line, max) < 0) {
         fprintf(stderr, "client: connection closed by server\n");
@@ -137,7 +137,7 @@ static int write_local_file(const char *name, const char *data, size_t size)
 
 // UPLOAD <name>: sends "UPLOAD <name> <size>" and then the file bytes.
 // Returns 0 to go on, -1 if the connection is gone.
-static int do_upload(Conn *c, const char *name)
+static int do_upload(SocketConn *c, const char *name)
 {
     size_t size;
     char *data = read_local_file(name, &size);
@@ -160,7 +160,7 @@ static int do_upload(Conn *c, const char *name)
 
 // DOWNLOAD <name>: on "OK <size>", reads <size> bytes and saves them
 // to a local file called <name>.
-static int do_download(Conn *c, const char *line, const char *name)
+static int do_download(SocketConn *c, const char *line, const char *name)
 {
     if (send_line(c->fd, line) < 0)
         return -1;
@@ -195,7 +195,7 @@ static int do_download(Conn *c, const char *line, const char *name)
 }
 
 // LIST: prints "OK <n>" and then the n lines that follow it.
-static int do_list(Conn *c, const char *line)
+static int do_list(SocketConn *c, const char *line)
 {
     if (send_line(c->fd, line) < 0)
         return -1;
@@ -215,7 +215,7 @@ static int do_list(Conn *c, const char *line)
 }
 
 // Any other command: send it as typed, print one reply line.
-static int do_simple(Conn *c, const char *line)
+static int do_simple(SocketConn *c, const char *line)
 {
     if (send_line(c->fd, line) < 0)
         return -1;
@@ -241,7 +241,7 @@ int main(int argc, char **argv)
     if (fd < 0)
         return EXIT_FAILURE;
 
-    Conn conn;
+    SocketConn conn;
     conn_init(&conn, fd);
 
     char line[MAX_LINE];

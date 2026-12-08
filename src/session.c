@@ -1,15 +1,7 @@
-// session.c -- talks to one client: reads commands, checks them, replies.
+// session.c talks to one client: reads commands, checks them, replies.
 //
 // Runs inside a client thread. It only reads from and writes to the socket;
 // file work will be done by the workers through run_file_command().
-//
-// Decisions:
-//   - An unknown command is ERR BADCMD, logged in or not. A known file
-//     command (UPLOAD/DOWNLOAD/DELETE/LIST) before LOGIN is ERR NOAUTH.
-//   - SIGNUP does not log you in. LOGIN while logged in switches user.
-//   - When an UPLOAD is rejected, its file bytes are still read and thrown
-//     away, so they are not mistaken for the next command.
-//   - Passwords are never printed.
 
 #include "session.h"
 #include "auth.h"
@@ -39,7 +31,6 @@ static int reply_status(int fd, Status s, const char *ok_text)
     return reply(fd, status_line(s));
 }
 
-// 1 if name is 1..63 chars of A-Z a-z 0-9 . _ - and is not "." or "..".
 static int valid_filename(const char *name)
 {
     size_t len = strlen(name);
@@ -57,7 +48,6 @@ static int valid_filename(const char *name)
 }
 
 // Reads a file size made only of digits. Returns 1 on success, 0 if bad.
-// (strtoul alone would accept "-5" and " 12", so check the digits first.)
 static int parse_size(const char *s, size_t *out)
 {
     size_t len = strlen(s);
@@ -73,7 +63,7 @@ static int parse_size(const char *s, size_t *out)
 
 // Reads n bytes from the client and throws them away.
 // Returns 0 on success, -1 if the client disconnected.
-static int discard_bytes(Conn *c, size_t n)
+static int discard_bytes(SocketConn *c, size_t n)
 {
     char junk[4096];
     while (n > 0) {
@@ -88,13 +78,15 @@ static int discard_bytes(Conn *c, size_t n)
 // Gives a file command to the workers and waits until it is done.
 // Takes ownership of payload. Returns the finished task (the caller frees it
 // with task_free), or NULL if out of memory.
-static Task *run_file_command(Command cmd, const char *user,
-                              const char *filename, char *payload, size_t size)
+static Task *run_file_command(Command cmd, const char *user, const char *filename, char *payload, size_t size)
 {
+    //make a new task and submit it to the queue
     Task *t = task_new(cmd, user, filename, payload, size);
-    if (t == NULL)
+    if (t == NULL){
         return NULL;
-
+    }
+    
+    //queue_push() will fail and ret -1
     if (submit_task(t) < 0) {
         // Task Queue closed: the server is shutting down
         t->status = ST_ABORTED;
@@ -146,9 +138,7 @@ static int send_result(int fd, Task *t, const char *ok_text)
     return rc;
 }
 
-// UPLOAD <filename> <size>, followed by <size> raw bytes.
-// Returns 0 to keep the session going, -1 to end it.
-static int handle_upload(Conn *c, int logged_in, const char *user, char **words, int n)
+static int handle_upload(SocketConn *c, int logged_in, const char *user, char **words, int n)
 {
     size_t size = 0;
     int size_ok = (n == 3 && parse_size(words[2], &size));
@@ -187,8 +177,9 @@ static int handle_upload(Conn *c, int logged_in, const char *user, char **words,
     return reply(c->fd, status_line(st));
 }
 
-// DOWNLOAD <filename>, DELETE <filename>, LIST.
-// Returns 0 to keep the session going, -1 to end it.
+
+
+//used for file commands DOWNLOAD, DELETE, LIST
 static int handle_file_command(int fd, int logged_in, const char *user, char **words, int n)
 {
     const char *cmd = words[0];
@@ -214,7 +205,7 @@ static int handle_file_command(int fd, int logged_in, const char *user, char **w
 
 void session_run(int fd)
 {
-    Conn conn;
+    SocketConn conn;
     conn_init(&conn, fd);
 
     char line[MAX_LINE];

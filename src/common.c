@@ -14,5 +14,5 @@ const char *status_line(Status s)
         case ST_IO:       return "ERR IO";
         case ST_ABORTED:  return "ERR SHUTDOWN";
     }
-    return "ERR BADCMD";   /* unreachable; keeps -Werror happy and is safe */
+    return "ERR BADCMD";
 }

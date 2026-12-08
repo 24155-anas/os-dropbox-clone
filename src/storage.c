@@ -25,50 +25,93 @@ typedef struct UserMeta {
     size_t used;                  // always = sum of the sizes in files
     FileEntry *files;
     struct UserMeta *next;
+
+
+    //new lock for each user
+    pthread_mutex_t lock;
+
 } UserMeta;
 
-// Task 4: one lock protects all metadata and is held for each whole
-// operation, so only one storage operation runs at a time.
-// (Task 6 replaces this with finer locks.)
+//for task 6 better design for locks, I gave each user its own lock
+//the storage-lock will only be held to find/add a user
+//else each user will have his own lock in UserMeta struct, which will be held for the rest of the operation
+
+// Locks:
+//   storage_lock   protects the all_users list (finding or adding a user).
+//   UserMeta.lock  protects that user's files and used. Held for the whole
+//                  operation, disk I/O included.
+// Lock order: take storage_lock, find the user, RELEASE storage_lock,
+//   then take the user's lock. A thread never holds two locks at once,
+//   so there can be no deadlock. Users are never removed while the
+//   server runs, so a UserMeta pointer stays valid without storage_lock.
+
+
 static pthread_mutex_t storage_lock = PTHREAD_MUTEX_INITIALIZER;
 static UserMeta *all_users = NULL;
 static char root_dir[256];
 
 
-// ---------- metadata helpers (call with storage_lock held) ----------
+// metadata helpers
 
 // Finds a user's metadata. If create is 1 and the user is missing, adds it.
 static UserMeta *find_user(const char *user, int create)
 {
-    for (UserMeta *u = all_users; u != NULL; u = u->next)
-        if (strcmp(u->name, user) == 0)
+    //hold storage lock
+    pthread_mutex_lock(&storage_lock);
+
+    for (UserMeta *u = all_users; u != NULL; u = u->next){
+        if (strcmp(u->name, user) == 0){
+            pthread_mutex_unlock(&storage_lock);
             return u;
+        }
+    }
 
-    if (!create)
+    if (create == 0){
+        pthread_mutex_unlock(&storage_lock);
         return NULL;
+    }
 
+    //else create a new user 
     UserMeta *u = calloc(1, sizeof(UserMeta));
     if (u == NULL) {
         perror("calloc");
+        pthread_mutex_unlock(&storage_lock);
         return NULL;
     }
+    pthread_mutex_init(&u->lock, NULL);  // initialize the user's lock as well
     snprintf(u->name, sizeof(u->name), "%s", user);
+   
+    //add to front
     u->next = all_users;
     all_users = u;
+
+
+    //unlock at end
+    pthread_mutex_unlock(&storage_lock);
     return u;
 }
+
+
+//called with user lock held
+//....
+
 
 static FileEntry *find_file(UserMeta *u, const char *name)
 {
     for (FileEntry *f = u->files; f != NULL; f = f->next)
-        if (strcmp(f->name, name) == 0)
+        if (strcmp(f->name, name) == 0){
             return f;
+        }
+
+
     return NULL;
 }
 
 // Adds a file at the end of the list (so LIST shows upload order).
 static int add_file(UserMeta *u, const char *name, size_t size)
 {
+
+
     FileEntry *f = calloc(1, sizeof(FileEntry));
     if (f == NULL) {
         perror("calloc");
@@ -81,25 +124,30 @@ static int add_file(UserMeta *u, const char *name, size_t size)
     while (*p != NULL)
         p = &(*p)->next;
     *p = f;
+
     return 0;
 }
 
 static void remove_file(UserMeta *u, const char *name)
-{
+{   
+
     FileEntry **p = &u->files;
     while (*p != NULL) {
         if (strcmp((*p)->name, name) == 0) {
             FileEntry *gone = *p;
             *p = gone->next;
             free(gone);
+
             return;
         }
         p = &(*p)->next;
     }
+
+
 }
 
 
-// ---------- disk helpers ----------
+//disk helpers
 
 // write() and read() may move fewer bytes than asked, so loop.
 static int write_all(int fd, const char *data, size_t len)
@@ -175,46 +223,46 @@ static Status write_file(const char *user, const char *name, const char *data, s
 }
 
 
-// ---------- the four commands ----------
+//the four commands
 
 Status storage_upload(const char *user, const char *name, const char *data, size_t len)
 {
-    // the session checked this already; storage does not trust callers
     if (len == 0 || len > MAX_FILE_SIZE)
         return ST_SIZE;
 
-    pthread_mutex_lock(&storage_lock);
 
-    UserMeta *u = find_user(user, 1);
-    if (u == NULL) {
-        pthread_mutex_unlock(&storage_lock);
+    UserMeta *u = find_user(user,1);
+    if(u ==NULL){
         return ST_IO;
     }
+
+    pthread_mutex_lock(&u->lock);
+    
     if (find_file(u, name) != NULL) {
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_EXISTS;
     }
     if (u->used + len > USER_QUOTA) {
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_QUOTA;
     }
 
     // reserve: check and update quota together, so two uploads can never
     // both fit into the same free space
     if (add_file(u, name, len) < 0) {
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
     u->used += len;
 
     Status st = write_file(user, name, data, len);
     if (st != ST_OK) {
-        // the write failed: give the reservation back
+        // the write failed, give the reservation back
         remove_file(u, name);
         u->used -= len;
     }
 
-    pthread_mutex_unlock(&storage_lock);
+    pthread_mutex_unlock(&u->lock);
     return st;
 }
 
@@ -223,12 +271,18 @@ Status storage_download(const char *user, const char *name, char **out, size_t *
     *out = NULL;
     *out_len = 0;
 
-    pthread_mutex_lock(&storage_lock);
 
     UserMeta *u = find_user(user, 0);
-    FileEntry *f = (u != NULL) ? find_file(u, name) : NULL;
+    if(u == NULL){
+        return ST_NOTFOUND;
+    }
+
+    //now lock the user lock
+    pthread_mutex_lock(&u->lock);
+
+    FileEntry *f =find_file(u, name);
     if (f == NULL) {
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_NOTFOUND;
     }
 
@@ -238,7 +292,7 @@ Status storage_download(const char *user, const char *name, char **out, size_t *
     int fd = open(path, O_RDONLY);
     if (fd < 0) {
         perror("open");
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
 
@@ -246,32 +300,38 @@ Status storage_download(const char *user, const char *name, char **out, size_t *
     if (buf == NULL) {
         perror("malloc");
         close(fd);
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
     if (read_all(fd, buf, f->size) < 0) {
         perror("read");
         free(buf);
         close(fd);
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
     close(fd);
 
     *out = buf;
     *out_len = f->size;
-    pthread_mutex_unlock(&storage_lock);
+
+    pthread_mutex_unlock(&u->lock);
     return ST_OK;
 }
 
 Status storage_delete(const char *user, const char *name)
 {
-    pthread_mutex_lock(&storage_lock);
 
     UserMeta *u = find_user(user, 0);
-    FileEntry *f = (u != NULL) ? find_file(u, name) : NULL;
+    if(u == NULL) {
+        return ST_NOTFOUND;
+    }
+
+    pthread_mutex_lock(&u->lock);
+
+    FileEntry *f = find_file(u, name);
     if (f == NULL) {
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_NOTFOUND;
     }
 
@@ -282,14 +342,14 @@ Status storage_delete(const char *user, const char *name)
     // ENOENT means the file was already gone, so just fix the metadata.
     if (unlink(path) < 0 && errno != ENOENT) {
         perror("unlink");
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
 
     u->used -= f->size;   // give the quota back
     remove_file(u, name);
 
-    pthread_mutex_unlock(&storage_lock);
+    pthread_mutex_unlock(&u->lock);
     return ST_OK;
 }
 
@@ -298,11 +358,14 @@ Status storage_list(const char *user, char **out, size_t *out_len)
     *out = NULL;
     *out_len = 0;
 
-    pthread_mutex_lock(&storage_lock);
-
     UserMeta *u = find_user(user, 0);
-    if (u == NULL || u->files == NULL) {
-        pthread_mutex_unlock(&storage_lock);
+    if (u == NULL) {
+        return ST_OK;
+    }
+
+    pthread_mutex_lock(&u->lock);
+    if(u->files == NULL) {
+        pthread_mutex_unlock(&u->lock);
         return ST_OK;   // no files: empty list
     }
 
@@ -314,7 +377,7 @@ Status storage_list(const char *user, char **out, size_t *out_len)
     char *text = malloc(total + 1);   // +1 for snprintf's '\0'
     if (text == NULL) {
         perror("malloc");
-        pthread_mutex_unlock(&storage_lock);
+        pthread_mutex_unlock(&u->lock);
         return ST_IO;
     }
 
@@ -325,21 +388,25 @@ Status storage_list(const char *user, char **out, size_t *out_len)
 
     *out = text;
     *out_len = total;
-    pthread_mutex_unlock(&storage_lock);
+    pthread_mutex_unlock(&u->lock);
     return ST_OK;
 }
 
 size_t storage_used(const char *user)
 {
-    pthread_mutex_lock(&storage_lock);
+
     UserMeta *u = find_user(user, 0);
-    size_t used = (u != NULL) ? u->used : 0;
-    pthread_mutex_unlock(&storage_lock);
+    if(u == NULL) {
+        return 0;
+    }
+    pthread_mutex_lock(&u->lock);
+    size_t used = u->used;
+    pthread_mutex_unlock(&u->lock);
     return used;
 }
 
 
-// ---------- startup and shutdown ----------
+// startup and shutdown
 
 // Ends with "~tmp"?
 static int is_temp_name(const char *name)
@@ -433,6 +500,7 @@ void storage_destroy(void)
             f = next_f;
         }
         UserMeta *next_u = u->next;
+        pthread_mutex_destroy(&u->lock);
         free(u);
         u = next_u;
     }

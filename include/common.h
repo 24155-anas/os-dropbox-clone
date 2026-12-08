@@ -1,14 +1,3 @@
-/*
- * common.h -- every tunable constant and every status code in the server.
- *
- * ASSUMPTIONS (also stated in README.md and the report):
- *   - One user may hold at most USER_QUOTA bytes in total.
- *   - One file may be at most MAX_FILE_SIZE bytes; files are held whole in
- *     memory while in transit, which is why that limit exists.
- *   - File names are flat: no directories, no '/', no "..".
- *   - Passwords are stored as received (the manual permits this) and are
- *     NEVER written to a log.
- */
 #ifndef COMMON_H
 #define COMMON_H
 
@@ -16,30 +5,30 @@
 #include <stddef.h>
 
 
-/* ---- identity limits ---------------------------------------------------- */
+/* identity limits  */
 #define MIN_USER_LEN        3
 #define MAX_USER_LEN        31
 #define MAX_PASS_LEN        63
 #define MAX_FNAME_LEN       63
 
-/* ---- protocol limits ---------------------------------------------------- */
+/* protocol limits  */
 #define MAX_LINE            1024            /* longest command line incl. \n  */
 #define SESS_BUF_SIZE       4096            /* per-session read buffer        */
 
-/* ---- storage limits ----------------------------------------------------- */
+/*  storage limits  */
 #define USER_QUOTA          (1024u * 1024u) /* 1 MB per user                  */
 #define MAX_FILE_SIZE       (256u * 1024u)  /* 256 KB per file                */
 #define STORAGE_ROOT        "storage"
 #define USERS_DB            "storage/users.db"
 
-/* ---- server defaults (overridable on the command line) ------------------ */
+/*  server defaults (overridable on the command line)  */
 #define DEF_PORT            9000
 #define DEF_CLIENT_THREADS  16
 #define DEF_WORKER_THREADS  4
 #define DEF_QUEUE_CAP       64
 #define FD_REGISTRY_MAX     1024            /* max concurrent live sessions   */
 
-/* ---- status codes ------------------------------------------------------- */
+/*  status codes  */
 /*
  * One code per distinct protocol outcome. status_line() maps a code to the
  * text that goes on the wire. ST_OK maps to the bare "OK" because the suffix
