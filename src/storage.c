@@ -183,7 +183,7 @@ static int read_all(int fd, char *buf, size_t len)
     return 0;
 }
 
-// Writes data to <root>/<user>/<name> safely: first to a temp file,
+// Writes data first to a temp file,
 // then rename(). rename is atomic, so the real name only ever holds
 // a complete file. Returns ST_OK or ST_IO.
 static Status write_file(const char *user, const char *name, const char *data, size_t len)
@@ -378,7 +378,7 @@ Status storage_list(const char *user, char **out, size_t *out_len)
     for (FileEntry *f = u->files; f != NULL; f = f->next)
         total += snprintf(NULL, 0, "%s %zu\n", f->name, f->size);
 
-    char *text = malloc(total + 1);   // +1 for snprintf's '\0'
+    char *text = malloc(total + 1);
     if (text == NULL) {
         perror("malloc");
         pthread_mutex_unlock(&u->lock);

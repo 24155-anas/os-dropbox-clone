@@ -24,7 +24,6 @@ int userdb_load(const char *path)
         return -1;
     }
 
-    // each line is "name password": add the user, then load their files
     int loaded = 0;
     char name[MAX_USER_LEN + 1];
     char pass[MAX_PASS_LEN + 1];

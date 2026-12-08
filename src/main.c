@@ -69,8 +69,6 @@ static int parse_args(int argc, char **argv, Config *cfg)
 }
 
 
-// Runs when Ctrl+C (SIGINT) or kill (SIGTERM) arrives.
-// Only signal-safe calls are allowed here, so no locks and no printf.
 static void on_signal(int sig)
 {
     (void)sig;

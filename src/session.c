@@ -47,7 +47,6 @@ static int valid_filename(const char *name)
     return 1;
 }
 
-// Reads a file size made only of digits. Returns 1 on success, 0 if bad.
 static int parse_size(const char *s, size_t *out)
 {
     size_t len = strlen(s);
@@ -61,8 +60,7 @@ static int parse_size(const char *s, size_t *out)
     return 1;
 }
 
-// Reads n bytes from the client and throws them away.
-// Returns 0 on success, -1 if the client disconnected.
+
 static int discard_bytes(SocketConn *c, size_t n)
 {
     char junk[4096];
@@ -91,7 +89,7 @@ static Task *run_file_command(Command cmd, const char *user, const char *filenam
         return t;
     }
 
-    task_wait(t);   // sleeps until a worker calls task_complete
+    task_wait(t);
     return t;
 }
 
@@ -107,7 +105,6 @@ static int send_result(int fd, Task *t, const char *ok_text)
         rc = reply(fd, status_line(t->status));
     }
     else if (t->cmd == CMD_DOWNLOAD) {
-        // "OK <size>" then exactly <size> bytes
         char header[64];
         snprintf(header, sizeof(header), "OK %zu", t->result_len);
         rc = reply(fd, header);
@@ -115,7 +112,6 @@ static int send_result(int fd, Task *t, const char *ok_text)
             rc = send_all(fd, t->result, t->result_len);
     }
     else if (t->cmd == CMD_LIST) {
-        // "OK <n>" then n lines "<filename> <size>"
         size_t lines = 0;
         for (size_t i = 0; i < t->result_len; i++)
             if (t->result[i] == '\n')

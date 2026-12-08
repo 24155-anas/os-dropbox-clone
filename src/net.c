@@ -51,7 +51,7 @@ int make_listen_socket(int port)
 //used in client.c to connect to server
 int connect_to_server(const char *host, const char *port)
 {
-    // "localhost" is a name, inet_pton only understands numbers like "127.0.0.1"
+    // "localhost" is a name, inet_pton only understands numbers like
     if (strcmp(host, "localhost") == 0) {
         host = "127.0.0.1";
     }
@@ -154,6 +154,9 @@ static void drop_bytes(SocketConn *c, size_t n)
     c->len -= n;
 }
 
+
+//these r difficult to write, help taken
+
 int conn_read_line(SocketConn *c, char *line, size_t max)
 {
     while (1) {
@@ -161,7 +164,7 @@ int conn_read_line(SocketConn *c, char *line, size_t max)
         for (size_t i = 0; i < c->len; i++) {
             if (c->buf[i] == '\n') {
                 if (i >= max) {
-                    return -1;   // line too long for the caller's array
+                    return -1;
                 }
 
                 // copy the line out, without the '\n'
@@ -179,7 +182,6 @@ int conn_read_line(SocketConn *c, char *line, size_t max)
             }
         }
 
-        // no '\n' yet and no room left: the line is too long
         if (c->len >= max || c->len == sizeof(c->buf)) {
             return -1;
         }
@@ -187,10 +189,10 @@ int conn_read_line(SocketConn *c, char *line, size_t max)
         // read more bytes onto the end of buf, then look again
         ssize_t n = recv(c->fd, c->buf + c->len, sizeof(c->buf) - c->len, 0);
         if (n < 0 && errno == EINTR) {
-            continue;   // interrupted by a signal, try again
+            continue;
         }
         if (n <= 0) {
-            return -1;  // error, or the other side closed the connection
+            return -1;
         }
         c->len += n;
     }

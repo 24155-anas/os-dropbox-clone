@@ -97,13 +97,13 @@ Status auth_login(const char *user, const char *pass) {
         if (strcmp(users[i].username, user) == 0) {
             if(strcmp(users[i].password, pass) == 0) {
                 pthread_mutex_unlock(&users_mutex);
-                return ST_OK; // Successful login
+                return ST_OK;
             } else {
                 pthread_mutex_unlock(&users_mutex);
-                return ST_AUTH; // Incorrect password
+                return ST_AUTH; 
             }
         }
     }
     pthread_mutex_unlock(&users_mutex);
-    return ST_AUTH; // User not found   
+    return ST_AUTH;
 }
