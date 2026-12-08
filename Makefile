@@ -51,7 +51,7 @@ check-queue: queue_test queue_test_tsan
 	    --error-exitcode=42 ./queue_test
 
 # ---- auth module test ---------------------------------------------------
-AT_SRC = tests/auth_test.c src/auth.c
+AT_SRC = tests/auth_test.c src/auth.c src/userdb.c src/storage.c src/common.c
 
 auth_test: $(AT_SRC)
 	$(CC) $(CFLAGS) $(INC) -o $@ $^

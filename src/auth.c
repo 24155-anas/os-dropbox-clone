@@ -1,5 +1,6 @@
 
 #include "auth.h"
+#include "userdb.h"
 #include <ctype.h>     // isalnum
 #include <pthread.h>   // pthread_mutex_*
 #include <stdbool.h>   // bool
@@ -21,7 +22,8 @@ static pthread_mutex_t users_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 
 
-Status auth_signup(const char *user, const char *pass) {
+// Adds a user to the array in memory. save = 1 also writes it to users.db first.
+static Status add_user(const char *user, const char *pass, int save) {
     
     if(strlen(user) < MIN_USER_LEN || strlen(user) > MAX_USER_LEN) {
         return ST_BADCMD; // Invalid username or password length
@@ -59,7 +61,13 @@ Status auth_signup(const char *user, const char *pass) {
 
     if(num_users >= MAX_USERS) {
         pthread_mutex_unlock(&users_mutex);
-        return ST_IO; // User table is full
+        return ST_IO;
+    }
+
+    //save to the file first
+    if(save && userdb_save(user, pass) < 0) {
+        pthread_mutex_unlock(&users_mutex);
+        return ST_IO;
     }
 
     //adding new user
@@ -70,6 +78,16 @@ Status auth_signup(const char *user, const char *pass) {
     pthread_mutex_unlock(&users_mutex);
     return ST_OK;
     
+}
+
+Status auth_signup(const char *user, const char *pass) {
+
+    //for signup, naya user ha so write in usersdb file as well
+    return add_user(user, pass, 1);
+}
+
+Status auth_add(const char *user, const char *pass) {
+    return add_user(user, pass, 0);
 }
 
 Status auth_login(const char *user, const char *pass) {

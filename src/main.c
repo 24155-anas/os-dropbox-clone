@@ -2,6 +2,7 @@
 #include "net.h"
 #include "queue.h"
 #include "registry.h"
+#include "userdb.h"
 #include "session.h"
 #include "storage.h"
 #include "worker.h"
@@ -18,6 +19,7 @@
 #include <unistd.h>
 
 //static means the variable is only visible in this file
+
 static Queue client_q;
 static int listen_fd;
 
@@ -138,6 +140,12 @@ int main(int argc, char **argv)
 
     // load the metadata from disk before anyone can use it
     if (storage_init(STORAGE_ROOT) < 0) {
+        return EXIT_FAILURE;
+    }
+
+    // load the users saved by earlier runs (storage/ exists now)
+    if (userdb_load(USERS_DB) < 0) {
+        storage_destroy();
         return EXIT_FAILURE;
     }
 

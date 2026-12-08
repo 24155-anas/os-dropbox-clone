@@ -2,7 +2,7 @@
 
 #include <dirent.h>
 #include <errno.h>
-#include <fcntl.h>
+#include <fcntl.h>      // open k loye
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,8 +10,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// Temp files end with this. Clients cannot use '~' in file names,
-// so a temp name can never clash with a real file.
+
+
+// Temp files end with this
 #define TMP_SUFFIX "~tmp"
 
 typedef struct FileEntry {
@@ -22,7 +23,7 @@ typedef struct FileEntry {
 
 typedef struct UserMeta {
     char name[MAX_USER_LEN + 1];
-    size_t used;                  // always = sum of the sizes in files
+    size_t used;  // always = sum of the sizes in files
     FileEntry *files;
     struct UserMeta *next;
 
@@ -110,8 +111,6 @@ static FileEntry *find_file(UserMeta *u, const char *name)
 // Adds a file at the end of the list (so LIST shows upload order).
 static int add_file(UserMeta *u, const char *name, size_t size)
 {
-
-
     FileEntry *f = calloc(1, sizeof(FileEntry));
     if (f == NULL) {
         perror("calloc");
@@ -192,12 +191,13 @@ static Status write_file(const char *user, const char *name, const char *data, s
     snprintf(tmp, sizeof(tmp), "%s/%s/%s%s", root_dir, user, name, TMP_SUFFIX);
     snprintf(final, sizeof(final), "%s/%s/%s", root_dir, user, name);
 
-    // the user's folder may not exist yet
+    // the user's folder may not exist yet (0755: owner can write, others only read)
     if (mkdir(dir, 0755) < 0 && errno != EEXIST) {
         perror("mkdir");
         return ST_IO;
     }
 
+    // open for writing: create it if missing, empty it if it already exists
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) {
         perror("open");
@@ -214,6 +214,7 @@ static Status write_file(const char *user, const char *name, const char *data, s
         unlink(tmp);
         return ST_IO;
     }
+    // give the temp file its real name; unlink() below deletes a file
     if (rename(tmp, final) < 0) {
         perror("rename");
         unlink(tmp);
@@ -289,6 +290,7 @@ Status storage_download(const char *user, const char *name, char **out, size_t *
     char path[512];
     snprintf(path, sizeof(path), "%s/%s/%s", root_dir, user, name);
 
+    // open for reading only
     int fd = open(path, O_RDONLY);
     if (fd < 0) {
         perror("open");
@@ -408,51 +410,37 @@ size_t storage_used(const char *user)
 
 // startup and shutdown
 
-// Ends with "~tmp"?
-static int is_temp_name(const char *name)
-{
-    size_t n = strlen(name), s = strlen(TMP_SUFFIX);
-    return n > s && strcmp(name + n - s, TMP_SUFFIX) == 0;
-}
-
-// Reads one user's folder into the metadata.
-static void scan_user_dir(const char *user)
+// reads the files in storage/<user>/ into the metadata.
+void storage_load_user(const char *user)
 {
     char dir[512];
     snprintf(dir, sizeof(dir), "%s/%s", root_dir, user);
 
     DIR *d = opendir(dir);
     if (d == NULL) {
-        perror("opendir");
-        return;
+        return;   // no folder: the user never uploaded anything
     }
 
     UserMeta *u = find_user(user, 1);
+    if (u == NULL) {
+        closedir(d);
+        return;
+    }
+
     struct dirent *e;
-    while (u != NULL && (e = readdir(d)) != NULL) {
-        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+    while ((e = readdir(d)) != NULL) {
+        // every folder has "." (itself) and ".." (its parent): skip them
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) {
             continue;
+        }
 
         char path[1024];
         snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
-
-        // half-written file from a crash: delete it
-        if (is_temp_name(e->d_name)) {
-            if (unlink(path) < 0)
-                perror("unlink");
-            continue;
-        }
-
         struct stat sb;
-        if (stat(path, &sb) < 0) {
-            perror("stat");
-            continue;
-        }
-        if (!S_ISREG(sb.st_mode))
-            continue;
-
-        if (add_file(u, e->d_name, sb.st_size) == 0)
+        if (stat(path, &sb) == 0) {
+            add_file(u, e->d_name, sb.st_size);
             u->used += sb.st_size;
+        }
     }
     closedir(d);
 }
@@ -461,31 +449,11 @@ int storage_init(const char *root)
 {
     snprintf(root_dir, sizeof(root_dir), "%s", root);
 
+    // create the storage folder (fine if it already exists)
     if (mkdir(root_dir, 0755) < 0 && errno != EEXIST) {
         perror("mkdir");
         return -1;
     }
-
-    DIR *d = opendir(root_dir);
-    if (d == NULL) {
-        perror("opendir");
-        return -1;
-    }
-
-    // every folder in root is one user (files like users.db are skipped)
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
-            continue;
-
-        char path[512];
-        snprintf(path, sizeof(path), "%s/%s", root_dir, e->d_name);
-
-        struct stat sb;
-        if (stat(path, &sb) == 0 && S_ISDIR(sb.st_mode))
-            scan_user_dir(e->d_name);
-    }
-    closedir(d);
     return 0;
 }
 

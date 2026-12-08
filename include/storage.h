@@ -10,7 +10,12 @@
 // Only worker threads call these functions.
 
 
+// creates the root folder.
 int storage_init(const char *root);
+
+//reads one user's folder into the metadata (called by userdb_load).
+void storage_load_user(const char *user);
+
 void storage_destroy(void);
 
 Status storage_upload(const char *user, const char *name, const char *data, size_t len);

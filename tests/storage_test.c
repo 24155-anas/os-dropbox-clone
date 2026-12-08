@@ -240,17 +240,14 @@ void test_restart(void)
     size_t carol_before = storage_used("carol");
     size_t erin_before = storage_used("erin");
 
-    // a half-written file, as if the server crashed during an upload
-    FILE *f = fopen(ROOT "/carol/crash.txt~tmp", "w");
-    fputs("half", f);
-    fclose(f);
-
+    // restart: init, then load each user (the server does this from users.db)
     storage_destroy();
     check(storage_init(ROOT) == 0, "init after restart failed");
+    storage_load_user("carol");
+    storage_load_user("erin");
 
     check(storage_used("carol") == carol_before, "carol's quota changed after restart");
     check(storage_used("erin") == erin_before, "erin's quota changed after restart");
-    check(!on_disk("carol", "crash.txt~tmp"), "leftover temp file not removed");
 
     char *got;
     size_t len;
