@@ -134,26 +134,3 @@ NOTE: `UPLOAD` carries the size on the command line:
 manual's command table omits the size, but TCP gives no message boundary,
 so the server must be told where the file ends. `fsclient` adds the size
 automatically; a user only types `UPLOAD <file>`.
-
-## Limits and assumptions
-
-- User names: 3 to 31 letters or digits. File names: 1 to 63 characters
-  of letters, digits, `.`, `_` and `-` (no `/`, no `..`).
-- At most 1 MB per user and 256 KB per file (`include/common.h`).
-- Users are saved in `storage/users.db` (one `name password` line each,
-  passwords in plain text as the manual allows; the file has mode 0600).
-- File lists and quotas are kept in memory and rebuilt at startup by
-  reading `storage/<user>/` for every user in `users.db`.
-- The server is assumed to stop with Ctrl+C, not to crash: a crash during
-  a write could leave a broken line in `users.db` or a temp file behind.
-
-## Project layout
-
-    Makefile
-    README.md
-    report.pdf          design report
-    include/            headers (common.h holds all limits and status codes)
-    src/                server: main, net, queue, session, auth, userdb,
-                        task, worker, storage, registry
-    client/client.c     the fsclient program
-    tests/              test scripts, run_all.sh, unit tests
