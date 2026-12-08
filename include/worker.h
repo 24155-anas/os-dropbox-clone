@@ -8,10 +8,10 @@
 // Workers are the only threads that touch the disk.
 
 
-// Creates the Task Queue and starts n worker threads. 0 = ok, -1 = error.
+// Creates the Task Queue and starts n worker threads
 int  workers_start(int n, int queue_cap);
 
-// Client thread: pushes a task for the workers. 0 = ok, -1 = queue closed.
+// Client thread: pushes a task for the workers
 int  submit_task(Task *t);
 
 // Shutdown: closes the Task Queue, waits for all workers to exit, frees everything.

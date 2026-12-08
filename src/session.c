@@ -76,8 +76,6 @@ static int discard_bytes(SocketConn *c, size_t n)
 }
 
 // Gives a file command to the workers and waits until it is done.
-// Takes ownership of payload. Returns the finished task (the caller frees it
-// with task_free), or NULL if out of memory.
 static Task *run_file_command(Command cmd, const char *user, const char *filename, char *payload, size_t size)
 {
     //make a new task and submit it to the queue
@@ -98,8 +96,7 @@ static Task *run_file_command(Command cmd, const char *user, const char *filenam
 }
 
 // Sends the reply for a finished task, then frees it.
-// ok_text is used for UPLOAD and DELETE. DOWNLOAD and LIST also send data.
-// Returns 0 on success, -1 if the client is gone.
+
 static int send_result(int fd, Task *t, const char *ok_text)
 {
     if (t == NULL)

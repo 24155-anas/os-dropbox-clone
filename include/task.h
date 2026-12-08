@@ -33,7 +33,7 @@ typedef struct {
 } Task;
 
 
-// Creates a task. Takes ownership of payload. filename is NULL for LIST.
+// Creates a task. Takes ownership of payload
 // Returns NULL if out of memory.
 Task *task_new(Command cmd, const char *user, const char *filename, char *payload, size_t payload_len);
 

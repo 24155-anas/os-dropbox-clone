@@ -18,7 +18,7 @@ int userdb_load(const char *path)
     FILE *f = fopen(path, "r");
     if (f == NULL) {
         if (errno == ENOENT) {
-            return 0;   // no file yet: first run, no users
+            return 0;
         }
         perror(path);
         return -1;
@@ -33,19 +33,19 @@ int userdb_load(const char *path)
 
         // also load the user's file in meta data
         storage_load_user(name);
-        
+
         loaded++;
     }
 
     fclose(f);
-    fprintf(stderr, "loaded %d users\n", loaded);   // never print passwords
+    fprintf(stderr, "loaded %d users\n", loaded);
     return 0;
 }
 
 int userdb_save(const char *user, const char *pass)
 {
     if (db_path == NULL) {
-        return 0;   // no file in use (e.g. in tests)
+        return 0;
     }
 
     // O_APPEND: always write at the end, old users are never overwritten
@@ -55,7 +55,9 @@ int userdb_save(const char *user, const char *pass)
         return -1;
     }
 
-    char line[MAX_USER_LEN + MAX_PASS_LEN + 3];   // name + ' ' + pass + '\n' + '\0'
+
+    // name + ' ' + pass + '\n' + '\0'
+    char line[MAX_USER_LEN + MAX_PASS_LEN + 3];   
     int len = snprintf(line, sizeof(line), "%s %s\n", user, pass);
 
     // write the whole line in one call

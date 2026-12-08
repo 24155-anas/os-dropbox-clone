@@ -1,10 +1,10 @@
 
 #include "auth.h"
 #include "userdb.h"
-#include <ctype.h>     // isalnum
-#include <pthread.h>   // pthread_mutex_*
-#include <stdbool.h>   // bool
-#include <string.h>    // strlen, strcmp
+#include <ctype.h>     
+#include <pthread.h>   
+#include <stdbool.h>   
+#include <string.h>    
 
 
 

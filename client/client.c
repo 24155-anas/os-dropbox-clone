@@ -1,17 +1,5 @@
-// client.c -- command-line client for the file storage server.
-//
-// Usage: ./fsclient <host> <port>
-//
-// Reads commands from stdin, one per line, sends them to the server and
-// prints every reply line. So it can be used by hand or from a script:
-//     printf 'LOGIN alice pw\nLIST\nQUIT\n' | ./fsclient localhost 9000
-//
-//   UPLOAD <file>    reads the local file and sends it with its size
-//   DOWNLOAD <file>  saves the received bytes to a local file of that name
-//   LIST             prints the "OK <n>" line and the n file lines
-//   anything else    sent as typed; one reply line is printed
-//
-// Errors of the client itself go to stderr, starting with "client:".
+// client.c command-line client for the file storage server.
+
 
 #include "common.h"
 #include "net.h"
@@ -26,7 +14,6 @@
 #include <unistd.h>
 
 // Reads one reply line from the server and prints it.
-// Returns 0 on success, -1 if the server closed the connection.
 static int read_reply(SocketConn *c, char *line, size_t max)
 {
     if (conn_read_line(c, line, max) < 0) {
@@ -80,7 +67,7 @@ static char *read_local_file(const char *name, size_t *size)
     }
 
     *size = sb.st_size;
-    char *data = malloc(*size + 1);   // +1 so an empty file still gets memory
+    char *data = malloc(*size + 1);
     if (data == NULL) {
         perror("client: malloc");
         close(fd);
@@ -106,7 +93,8 @@ static char *read_local_file(const char *name, size_t *size)
     return data;
 }
 
-// Writes bytes to a local file (creates or replaces it). 0 = ok, -1 = error.
+
+
 static int write_local_file(const char *name, const char *data, size_t size)
 {
     int fd = open(name, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -135,14 +123,13 @@ static int write_local_file(const char *name, const char *data, size_t size)
     return 0;
 }
 
-// UPLOAD <name>: sends "UPLOAD <name> <size>" and then the file bytes.
-// Returns 0 to go on, -1 if the connection is gone.
+
 static int do_upload(SocketConn *c, const char *name)
 {
     size_t size;
     char *data = read_local_file(name, &size);
     if (data == NULL)
-        return 0;   // local problem: nothing was sent, keep going
+        return 0;
 
     char header[MAX_LINE];
     snprintf(header, sizeof(header), "UPLOAD %s %zu", name, size);
@@ -158,8 +145,9 @@ static int do_upload(SocketConn *c, const char *name)
     return read_reply(c, reply, sizeof(reply));
 }
 
-// DOWNLOAD <name>: on "OK <size>", reads <size> bytes and saves them
-// to a local file called <name>.
+
+
+
 static int do_download(SocketConn *c, const char *line, const char *name)
 {
     if (send_line(c->fd, line) < 0)
@@ -194,7 +182,7 @@ static int do_download(SocketConn *c, const char *line, const char *name)
     return 0;
 }
 
-// LIST: prints "OK <n>" and then the n lines that follow it.
+
 static int do_list(SocketConn *c, const char *line)
 {
     if (send_line(c->fd, line) < 0)
@@ -214,7 +202,7 @@ static int do_list(SocketConn *c, const char *line)
     return 0;
 }
 
-// Any other command: send it as typed, print one reply line.
+// Any other command
 static int do_simple(SocketConn *c, const char *line)
 {
     if (send_line(c->fd, line) < 0)
@@ -251,7 +239,7 @@ int main(int argc, char **argv)
         // strip the "\n" (and "\r" from Windows-style files)
         line[strcspn(line, "\r\n")] = '\0';
         if (line[0] == '\0')
-            continue;   // skip empty lines
+            continue;
 
         // look at the first two words, on a copy (strtok_r changes it)
         char copy[MAX_LINE];

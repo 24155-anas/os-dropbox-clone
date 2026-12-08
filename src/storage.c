@@ -33,6 +33,8 @@ typedef struct UserMeta {
 
 } UserMeta;
 
+
+/////////
 //for task 6 better design for locks, I gave each user its own lock
 //the storage-lock will only be held to find/add a user
 //else each user will have his own lock in UserMeta struct, which will be held for the rest of the operation
@@ -429,7 +431,6 @@ void storage_load_user(const char *user)
 
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
-        // every folder has "." (itself) and ".." (its parent): skip them
         if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) {
             continue;
         }
