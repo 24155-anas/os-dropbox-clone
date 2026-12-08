@@ -25,7 +25,8 @@ WORK=$(mktemp -d)
 cd "$WORK"
 
 # start the server
-"$PROJECT/server" -p $PORT -c 8 -w 3 > server.log 2>&1 &
+# (stdbuf -oL: write each server log line at once, so none are lost on kill)
+stdbuf -oL "$PROJECT/server" -p $PORT -c 8 -w 3 > server.log 2>&1 &
 SERVER_PID=$!
 sleep 0.5
 
@@ -58,35 +59,56 @@ for i in $(seq 1 $SESSIONS); do
 done
 wait $pids
 
-# check the results
+# show what one session saw, as an example
+echo
+echo "first replies of session 1:"
+head -7 s1/output.txt | sed 's/^/    /'
+echo "    ..."
+
+# check the results, one line per session
 failures=0
+echo
+echo "results per session:"
 
 for i in $(seq 1 $SESSIONS); do
     uploaded=$(grep -c "^OK uploaded$" s$i/output.txt)
     if [ "$uploaded" -ne $ROUNDS ]; then
-        echo "  FAIL: session $i: $uploaded of $ROUNDS uploads succeeded"
         failures=$((failures + 1))
     fi
 
     # the downloaded file replaced the local one; it must equal the original
+    identical=0
     for j in $(seq 1 $ROUNDS); do
         name="s${i}_file$j.bin"
-        if ! cmp -s s$i/orig/$name s$i/$name; then
-            echo "  FAIL: session $i got wrong bytes for $name"
+        if cmp -s s$i/orig/$name s$i/$name; then
+            identical=$((identical + 1))
+        else
+            echo "    FAIL: session $i got wrong bytes for $name"
             failures=$((failures + 1))
         fi
     done
+
+    bytes=$(cat s$i/orig/*.bin | wc -c)
+    echo "    session $i: uploads OK $uploaded/$ROUNDS, downloads identical $identical/$ROUNDS ($bytes bytes)"
 done
+
+# which worker did how many tasks
+echo
+echo "tasks handled per worker:"
+grep -o "^worker [0-9]*" server.log | sort | uniq -c | sed 's/^ */    /'
 
 # all files of all sessions must be there, and LIST must agree with the disk
 printf 'LOGIN alice pw1\nLIST\nQUIT\n' | "$PROJECT/fsclient" localhost $PORT > list.txt
 listed=$(grep -c "^s[0-9]*_file" list.txt)
 on_disk=$(ls storage/alice | wc -l)
 expected=$((SESSIONS * ROUNDS))
+echo
+echo "final check: expected $expected files, LIST shows $listed, disk has $on_disk"
 if [ "$listed" -ne $expected ] || [ "$on_disk" -ne $expected ]; then
-    echo "  FAIL: expected $expected files, LIST shows $listed, disk has $on_disk"
+    echo "    FAIL: LIST and disk do not match"
     failures=$((failures + 1))
 fi
+echo
 
 # stop the server and clean up
 kill $SERVER_PID

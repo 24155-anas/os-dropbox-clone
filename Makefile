@@ -1,6 +1,6 @@
 # Makefile -- OS Project: multi-threaded file storage server
 #
-# Targets: all (default) | tsan | valgrind | test | demo | clean | check-queue
+# Targets: all (default) | tsan | test | test-tsan | valgrind | demo | clean | check-queue
 
 CC       = gcc
 CFLAGS   = -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -g -O0 -pthread
@@ -87,18 +87,28 @@ check-storage: storage_test storage_test_tsan
 tsan:
 	$(CC) $(CFLAGS) -fsanitize=thread $(INC) -o server-tsan $(SRV_SRC)
 
-valgrind: all
-	VALGRIND=1 ./tests/run_all.sh
-
+# ---- Task 9: test suite (tests/run_all.sh) ------------------------------
+# make test        the 6 test scripts against the normal server
+# make test-tsan   the same against the ThreadSanitizer server
+# make valgrind    the same with the server running under Valgrind
+# make demo        all three, with the TSAN and Valgrind summaries
 test: all
 	./tests/run_all.sh
 
-demo: test tsan
-	./tests/run_all.sh --summary
+test-tsan: all tsan
+	./tests/run_all.sh tsan
+
+valgrind: all
+	./tests/run_all.sh valgrind
+
+demo: all tsan
+	-./tests/run_all.sh
+	-./tests/run_all.sh tsan
+	-./tests/run_all.sh valgrind
 
 clean:
 	rm -f $(SRV_OBJ) server $(CLI_BIN) server-tsan fsclient-tsan *.log vg.log
 	rm -f queue_test queue_test-tsan auth_test auth_test-tsan storage_test storage_test-tsan
-	rm -rf storage/ test_storage/
+	rm -rf storage/ test_storage/ test_logs/
 
-.PHONY: all tsan valgrind test demo clean check-queue queue_test_tsan check-auth auth_test_tsan check-storage storage_test_tsan
+.PHONY: all tsan valgrind test test-tsan demo clean check-queue queue_test_tsan check-auth auth_test_tsan check-storage storage_test_tsan
